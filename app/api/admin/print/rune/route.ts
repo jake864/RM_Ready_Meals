@@ -14,8 +14,11 @@ const bridgeResult = z.object({
 export async function POST(request: Request) {
   try {
     await admin(request);
-    const { batch_id, test, reprint } = z.object({ batch_id: z.uuid(), test: z.boolean().default(false), reprint: z.boolean().default(false) }).parse(await request.json());
-    if (reprint && !test) throw new Error("Explicit Rune reprints are available for test slips only.");
+    const { batch_id, test, reprint, test_note, swap_test_quantities } = z.object({
+      batch_id: z.uuid(), test: z.boolean().default(false), reprint: z.boolean().default(false),
+      test_note: z.string().trim().max(100).default(""), swap_test_quantities: z.boolean().default(false),
+    }).parse(await request.json());
+    if ((reprint || test_note || swap_test_quantities) && !test) throw new Error("Explicit Rune reprints are available for test slips only.");
     const secret = process.env.RM_PRINT_BRIDGE_SECRET;
     const origin = process.env.FARMDOG_OPS_URL;
     if (!secret || !origin || process.env.LIGHTSPEED_PRINTING_ENABLED !== "true") {
@@ -60,17 +63,21 @@ export async function POST(request: Request) {
       ["butter chicken", 23937009],
       ["beef massaman", 23937006],
     ]);
+    if (swap_test_quantities && paidOrders[0].order_items.length !== 2) {
+      throw new Error("Swapping test quantities requires exactly two meal types.");
+    }
     const packing = (test ? paidOrders.slice(0, 1) : paidOrders).map((order) => ({
       orderId: order.id,
       note: [
         `${headingPrefix}RM PACKING • ${date}`,
         `${order.customer_name.replace(/\s+/g, " ").trim()} • ${order.id.slice(0, 8)}`,
+        ...(test_note ? [test_note.replace(/\s+/g, " ")] : []),
       ].join("\n"),
-      items: order.order_items.map(({ meal_id, quantity }) => {
+      items: order.order_items.map(({ meal_id, quantity }, index) => {
         const name = names.get(meal_id);
         const product_id = productIds.get(meal_id) ?? productIds.get(name?.trim().toLowerCase() ?? "");
         if (!product_id) throw new Error(`No Rune Lightspeed product is mapped for ${name ?? meal_id}.`);
-        return { product_id, quantity };
+        return { product_id, quantity: swap_test_quantities ? order.order_items[1 - index].quantity : quantity };
       }),
     }));
     const documents: { orderId: string | null; note: string; items?: { product_id: number; quantity: number }[] }[] = test
