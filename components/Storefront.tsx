@@ -7,11 +7,7 @@ import {
   Plus,
   Minus,
   Check,
-  Clock,
-  MapPin,
   X,
-  Flame,
-  Utensils,
   ChevronDown,
 } from "lucide-react";
 import { Meal, money } from "@/lib/catalog";
@@ -127,114 +123,24 @@ export default function Storefront({
   }
   return (
     <main>
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow">
-            <span className="dot" /> REAL FOOD. REAL PERFORMANCE.
-          </div>
-          <h1>
-            FUEL YOUR
-            <br />
-            NEXT <em>REP.</em>
-          </h1>
-          <p>
-            You put in the work. We’ll take care of the food.
-            <br />
-            Fresh, flavour-packed meals built for life outside the box.
-          </p>
-          <a className="button lime" href="#menu">
-            Find your fuel <ArrowUpRight size={20} />
-          </a>
-          <div className="hero-facts">
-            <span>
-              <Check size={15} /> Cooked fresh weekly
-            </span>
-            <span>
-              <Check size={15} /> No subscription
-            </span>
-            <span>
-              <Check size={15} /> Locally made
-            </span>
-          </div>
-        </div>
-        <div className="hero-image">
-          <Image
-            src="/hero.jpg"
-            alt="A fresh, colourful ready meal with chicken, rice and greens"
-            width={1400}
-            height={1100}
-            priority
-            sizes="(max-width: 640px) 100vw, 50vw"
-          />
-          <div className="photo-overlay" />
-          <div className="round-badge">
-            LESS PREP.
-            <br />
-            <ArrowUpRight size={32} />
-            <br />
-            MORE LIFE.
-          </div>
-          <div className="image-caption">
-            <span>GOOD FOOD. ZERO GUESSWORK.</span>
-            <span>01 / 04</span>
-          </div>
-        </div>
-        <div className="hero-bottom">
-          <span>MADE FOR THE EVERYDAY ATHLETE</span>
-          <span>SCROLL TO GET STARTED ↓</span>
-        </div>
-      </section>
-      <div className="ticker">
-        <span>PREP LESS.</span> ✳ <span>TRAIN HARD.</span> ✳{" "}
-        <span>EAT WELL.</span> ✳ <span>REPEAT.</span> ✳ <span>PREP LESS.</span>{" "}
-        ✳ <span>TRAIN HARD.</span> ✳
-      </div>
-      <section className="order-strip">
-        <div>
-          <Clock size={21} />
-          <span>
-            ORDER BY
-            <strong>
-              {formatInTimeZone(new Date(batch.cutoff), ZONE, "EEEE, h:mm a")}
-            </strong>
-          </span>
-        </div>
-        <div>
-          <Utensils size={21} />
-          <span>
-            COOKED FRESH<strong>Tuesday at Rune, Geelong</strong>
-          </span>
-        </div>
-        <div>
-          <MapPin size={21} />
-          <span>
-            YOUR NEXT PICKUP<strong>{date} · CrossFit Ocean Grove</strong>
-          </span>
-        </div>
-        <span className="pill">
-          <span className="dot" />
-          {batch.suspended ? "ORDERS PAUSED" : "NEXT BATCH OPEN"}
-        </span>
-      </section>
       <section className="menu-section" id="menu">
         <div className="section-heading">
           <div>
-            <div className="eyebrow">YOUR WEEK. YOUR LINEUP.</div>
-            <h2>
-              Big flavour.
-              <br />
-              <span>Ready to go.</span>
-            </h2>
+            <h2>Order ready meals</h2>
           </div>
           <p>
-            Four kitchen favourites. One less thing to think about.
+            Pickup {date} at {formatInTimeZone(new Date(batch.pickup), ZONE, "h:mm a")}
             <br />
-            Pick your pack, mix your meals, make the week yours.
+            CrossFit Ocean Grove
+            <br />
+            Order by {formatInTimeZone(new Date(batch.cutoff), ZONE, "EEE d MMM, h:mm a")}
           </p>
         </div>
+        {batch.suspended && <p className="notice">Orders are paused for this pickup.</p>}
+        <p className="notice">Preview · Live payments are disabled.</p>
         <div className="pack-label">
           <span>
-            01 <b>CHOOSE YOUR PACK</b>
+            <b>CHOOSE YOUR PACK</b>
           </span>
           <small>Mix & match any meals.</small>
         </div>
@@ -243,7 +149,9 @@ export default function Storefront({
             <button
               key={p.size}
               className={"pack " + (size === p.size ? "selected" : "")}
+              aria-pressed={size === p.size}
               onClick={() => {
+                if (size === p.size) return;
                 setSize(p.size);
                 setCounts({});
               }}
@@ -268,14 +176,14 @@ export default function Storefront({
         </div>
         <div className="meal-label">
           <span>
-            02 <b>BUILD YOUR LINEUP</b>
+            <b>CHOOSE YOUR MEALS</b>
           </span>
-          <span className="selection-count">
+          <span className="selection-count" aria-live="polite">
             {count} / {size} meals selected
           </span>
         </div>
         <div className="meal-grid">
-          {menu.map((m, i) => (
+          {menu.map((m) => (
             <article className="meal-card" key={m.id}>
               <button
                 className="meal-photo"
@@ -289,16 +197,11 @@ export default function Storefront({
                   height={700}
                   sizes="(max-width: 1050px) 45vw, 23vw"
                 />
-                <span className="meal-tag">
-                  {i === 0 && <Flame size={12} />} {m.tag}
-                </span>
-                <span className="photo-number">0{i + 1}</span>
                 <span className="photo-arrow">
                   <ArrowUpRight size={21} />
                 </span>
               </button>
               <div className="meal-content">
-                <small>{m.subtitle}</small>
                 <h3>{m.name}</h3>
                 <p>{m.description}</p>
                 <div className="card-bottom">
@@ -337,7 +240,7 @@ export default function Storefront({
             <span className="eyebrow">YOUR {size}RM PACK</span>
             <strong>
               {count === size
-                ? "Your week is looking good."
+                ? "Your pack is ready to review."
                 : `Choose ${size - count} more ${size - count === 1 ? "meal" : "meals"} to complete your pack.`}
             </strong>
             <small>
@@ -357,48 +260,6 @@ export default function Storefront({
             Review your pack <ArrowRight size={18} />
           </button>
         </div>
-      </section>
-      <section className="how" id="how">
-        <div>
-          <div className="eyebrow">LESS ADMIN. MORE LIVING.</div>
-          <h2>
-            Your meal prep.
-            <br />
-            <em>Handled.</em>
-          </h2>
-        </div>
-        {[
-          [
-            "01",
-            "Build your pack",
-            "1RM, 3RM or 5RM. Mix and match your favourites. No subscription, no commitment.",
-          ],
-          [
-            "02",
-            "We get cooking",
-            "Made fresh on Tuesday at Rune in Geelong. Proper ingredients. Big flavour.",
-          ],
-          [
-            "03",
-            "Collect. Heat. Eat.",
-            "Pick up Tuesday at CrossFit Ocean Grove. Your next good meal is already sorted.",
-          ],
-        ].map(([n, t, d]) => (
-          <div className="how-step" key={n}>
-            <span>{n} ↗</span>
-            <h3>{t}</h3>
-            <p>{d}</p>
-          </div>
-        ))}
-      </section>
-      <section className="closing">
-        <span>YOU DO THE REPS.</span>
-        <span>
-          WE’LL DO THE PREP.{" "}
-          <a href="#menu">
-            <ArrowUpRight />
-          </a>
-        </span>
       </section>
       {detail && (
         <div className="modal-backdrop" onClick={() => setDetail(null)}>
@@ -453,7 +314,6 @@ export default function Storefront({
             >
               <X />
             </button>
-            <div className="eyebrow">ONE STEP CLOSER TO A GOOD WEEK</div>
             <h2>Your {size}RM pack.</h2>
             {menu
               .filter((m) => counts[m.id])
