@@ -44,7 +44,8 @@ export default function Admin() {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
     [docket, setDocket] = useState(""),
-    [reprint, setReprint] = useState(false);
+    [reprint, setReprint] = useState(false),
+    [runePrinting, setRunePrinting] = useState(false);
   async function load() {
     const r = await fetch("/api/admin", { headers: await authHeaders() });
     const d = await r.json();
@@ -125,6 +126,27 @@ export default function Admin() {
       await load();
     } catch (e) {
       setMessage((e as Error).message);
+    }
+  }
+  async function printAtRune() {
+    setRunePrinting(true);
+    try {
+      const response = await fetch("/api/admin/print/rune", {
+        method: "POST",
+        headers: await authHeaders(),
+        body: JSON.stringify({ batch_id: batch }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setMessage(
+        `${result.submitted} sent to Lightspeed, ${result.alreadySubmitted} previously sent.` +
+        (result.remaining ? ` ${result.remaining} remaining. Click again to continue.` : " Check the Rune Pizza printer."),
+      );
+      await load();
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setRunePrinting(false);
     }
   }
   const orders = data?.orders.filter((o) => o.batch_id === batch) || [],
@@ -230,6 +252,15 @@ export default function Admin() {
               Print {tab === "Dockets" ? "packing docket" : "production sheet"}{" "}
               ↗
             </button>
+            {!demo && (
+              <button
+                className="secondary"
+                disabled={runePrinting || !selected || !paid.length || Date.now() < Date.parse(selected.cutoff_at)}
+                onClick={printAtRune}
+              >
+                {runePrinting ? "Sending to Rune Pizza…" : "Print batch & packing dockets at Rune"}
+              </button>
+            )}
           </div>
           <div className="print-only">
             <h2>RM — Tuesday production · {selected?.production_date}</h2>
@@ -663,7 +694,7 @@ export default function Admin() {
           {tab === "Print jobs" && (
             <>
               <p className="notice">
-                Lightspeed printing is disabled. Browser print jobs record that
+                Rune print jobs track submission to Lightspeed. Browser print jobs record that
                 a dialog was requested; physical printer success cannot be
                 verified by the browser. Reprints need a new explicit attempt.
                 Jobs with unknown remote state must be reconciled before
