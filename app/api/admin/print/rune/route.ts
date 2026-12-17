@@ -75,6 +75,7 @@ export async function POST(request: Request) {
         return Response.json({ submitted, alreadySubmitted, remaining: documents.length - index });
       }
       const key = `rm-${batch_id}-${document.orderId ?? "batch"}`;
+      let attempt = 1;
       const claim = await database.from("print_jobs").insert({
         batch_id,
         order_id: document.orderId,
@@ -85,12 +86,22 @@ export async function POST(request: Request) {
       });
       if (claim.error) {
         if (claim.error.code !== "23505") throw new Error("Could not reserve the print job.");
-        const existing = await database.from("print_jobs").select("status,last_error").eq("document_key", key).single();
+        const existing = await database.from("print_jobs").select("status,last_error,attempts").eq("document_key", key).single();
         if (!existing.error && existing.data.status === "submitted") {
           alreadySubmitted++;
           continue;
         }
-        throw new Error(existing.data?.last_error || "A docket is already queued or needs checking. Check Print jobs before retrying.");
+        if (existing.error || existing.data.status !== "failed") {
+          throw new Error(existing.data?.last_error || "A docket is already queued or needs checking. Check Print jobs before retrying.");
+        }
+        attempt = existing.data.attempts + 1;
+        const retry = await database.from("print_jobs")
+          .update({ status: "queued", attempts: attempt, last_error: null })
+          .eq("document_key", key)
+          .eq("status", "failed")
+          .eq("attempts", existing.data.attempts)
+          .select("id").maybeSingle();
+        if (retry.error || !retry.data) throw new Error("Another request is handling this docket.");
       }
 
       let result: z.infer<typeof bridgeResult> = {
@@ -101,7 +112,7 @@ export async function POST(request: Request) {
         const response = await fetch(endpoint, {
           method: "POST",
           headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ key, note: document.note }),
+          body: JSON.stringify({ key: `${key}-${attempt}`, note: document.note }),
           redirect: "error",
           signal: AbortSignal.timeout(35_000),
         });
