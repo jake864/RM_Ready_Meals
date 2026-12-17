@@ -53,24 +53,38 @@ export async function POST(request: Request) {
 
     const date = batch.data.production_date;
     const totals = summarize(paidOrders);
-    const documents = [
-      {
-        orderId: null,
-        note: [
-          `${headingPrefix}RM COOKING • ${date}`,
-          ...Object.entries(totals.quantities).map(([id, quantity]) => mealLine(id, quantity)),
-          `Total: ${totals.meals} meals`,
-        ].join("\n"),
-      },
-      ...paidOrders.map((order) => ({
-        orderId: order.id,
-        note: [
-          `${headingPrefix}RM PACKING • ${date}`,
-          `${order.customer_name.replace(/\s+/g, " ").trim()} • ${order.id.slice(0, 8)}`,
-          ...order.order_items.map((item) => mealLine(item.meal_id, item.quantity)),
-        ].join("\n"),
-      })),
-    ];
+    const productIds = new Map([
+      ["nasi", 23936945],
+      ["ragu", 23936975],
+      ["butter chicken", 23937009],
+      ["beef massaman", 23937006],
+    ]);
+    const packing = (test ? paidOrders.slice(0, 1) : paidOrders).map((order) => ({
+      orderId: order.id,
+      note: [
+        `${headingPrefix}RM PACKING • ${date}`,
+        `${order.customer_name.replace(/\s+/g, " ").trim()} • ${order.id.slice(0, 8)}`,
+      ].join("\n"),
+      items: order.order_items.map(({ meal_id, quantity }) => {
+        const name = names.get(meal_id);
+        const product_id = productIds.get(meal_id) ?? productIds.get(name?.trim().toLowerCase() ?? "");
+        if (!product_id) throw new Error(`No Rune Lightspeed product is mapped for ${name ?? meal_id}.`);
+        return { product_id, quantity };
+      }),
+    }));
+    const documents: { orderId: string | null; note: string; items?: { product_id: number; quantity: number }[] }[] = test
+      ? packing
+      : [
+          {
+            orderId: null,
+            note: [
+              `RM COOKING • ${date}`,
+              ...Object.entries(totals.quantities).map(([id, quantity]) => mealLine(id, quantity)),
+              `Total: ${totals.meals} meals`,
+            ].join("\n"),
+          },
+          ...packing,
+        ];
     if (documents.some(({ note }) => note.length > 255)) {
       throw new Error("A docket exceeds 255 characters. Shorten the meal or customer names before dispatching.");
     }
@@ -124,7 +138,7 @@ export async function POST(request: Request) {
         const response = await fetch(endpoint, {
           method: "POST",
           headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ key: `${dispatchKey}-${attempt}`, note: document.note }),
+          body: JSON.stringify({ key: `${dispatchKey}-${attempt}`, note: document.note, items: document.items }),
           redirect: "error",
           signal: AbortSignal.timeout(35_000),
         });
