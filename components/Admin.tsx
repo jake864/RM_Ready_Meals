@@ -45,7 +45,9 @@ export default function Admin() {
     [busy, setBusy] = useState(false),
     [docket, setDocket] = useState(""),
     [reprint, setReprint] = useState(false),
-    [runePrinting, setRunePrinting] = useState(false);
+    [runePrinting, setRunePrinting] = useState(false),
+    [testNote, setTestNote] = useState(""),
+    [swapTestQuantities, setSwapTestQuantities] = useState(false);
   useEffect(() => {
     let active = true;
     async function restore() {
@@ -155,7 +157,7 @@ export default function Admin() {
       const response = await fetch("/api/admin/print/rune", {
         method: "POST",
         headers: await authHeaders(),
-        body: JSON.stringify({ batch_id: batch, test, reprint: test && reprint }),
+        body: JSON.stringify({ batch_id: batch, test, reprint: test && reprint, test_note: test ? testNote : "", swap_test_quantities: test && swapTestQuantities }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
@@ -275,13 +277,23 @@ export default function Admin() {
               ↗
             </button>
             {!demo && (
-              <button
-                className="secondary"
-                disabled={runePrinting || !selected || !paid.length}
-                onClick={() => printAtRune(true)}
-              >
-                Print one test packing slip at Rune
-              </button>
+              <>
+                <label>
+                  Test slip note
+                  <input maxLength={100} value={testNote} onChange={(event) => setTestNote(event.target.value)} />
+                </label>
+                <label>
+                  <input type="checkbox" checked={swapTestQuantities} onChange={(event) => setSwapTestQuantities(event.target.checked)} />
+                  Swap test quantities
+                </label>
+                <button
+                  className="secondary"
+                  disabled={runePrinting || !selected || !paid.length}
+                  onClick={() => printAtRune(true)}
+                >
+                  Print one test packing slip at Rune
+                </button>
+              </>
             )}
             {!demo && (
               <button
