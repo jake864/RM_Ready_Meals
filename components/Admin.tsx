@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { authClient, authHeaders } from "@/lib/client";
 import { demoData } from "@/lib/demo";
 import { Meal, money } from "@/lib/catalog";
@@ -46,6 +46,27 @@ export default function Admin() {
     [docket, setDocket] = useState(""),
     [reprint, setReprint] = useState(false),
     [runePrinting, setRunePrinting] = useState(false);
+  useEffect(() => {
+    let active = true;
+    async function restore() {
+      try {
+        const headers = await authHeaders();
+        if (!headers.Authorization.slice("Bearer ".length)) return;
+        const response = await fetch("/api/admin", { headers });
+        if (!response.ok) return;
+        const restored: Data = await response.json();
+        if (active) {
+          setData((current) => current ?? restored);
+          setBatch((current) => current || restored.batches.find((b) => Date.parse(b.pickup_at) > Date.now())?.id || restored.batches[0]?.id || "");
+        }
+      } catch {
+        // The password sign-in remains available when session restoration fails.
+      }
+    }
+    void restore();
+    return () => { active = false; };
+  }, []);
+
   async function load() {
     const r = await fetch("/api/admin", { headers: await authHeaders() });
     const d = await r.json();
@@ -258,7 +279,7 @@ export default function Admin() {
                 disabled={runePrinting || !selected || !paid.length}
                 onClick={() => printAtRune(true)}
               >
-                Print test dockets at Rune
+                Print one test packing slip at Rune
               </button>
             )}
             {!demo && (
