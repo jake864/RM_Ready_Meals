@@ -23,19 +23,17 @@ export async function POST(request: Request) {
     if (endpoint.protocol !== "https:") throw new Error("FarmDog Ops requires HTTPS.");
 
     const database = db();
-    const [batch, orders, meals, pending] = await Promise.all([
+    const [batch, orders, meals] = await Promise.all([
       database.from("production_batches").select("production_date,cutoff_at").eq("id", batch_id).single(),
       database.from("orders").select("id,customer_name,status,total_cents,order_items(meal_id,quantity)")
-        .eq("batch_id", batch_id).in("status", printableStatuses).order("created_at"),
+        .eq("batch_id", batch_id).in("status", [...printableStatuses, "pending"]).order("created_at"),
       database.from("meals").select("id,name"),
-      database.from("orders").select("id", { count: "exact", head: true })
-        .eq("batch_id", batch_id).eq("status", "pending"),
     ]);
-    if (batch.error || orders.error || meals.error || pending.error) {
+    if (batch.error || orders.error || meals.error) {
       throw new Error("Could not load the RM cooking batch.");
     }
     if (Date.now() < Date.parse(batch.data.cutoff_at)) throw new Error("Print after the order cutoff.");
-    if (pending.count) throw new Error("A checkout is still pending. Wait for Stripe to settle or expire it before printing.");
+    if (orders.data.some((order) => order.status === "pending")) throw new Error("A checkout is still pending. Wait for Stripe to settle or expire it before printing.");
     if (!orders.data.length) throw new Error("There are no paid orders in this batch.");
 
     const names = new Map(meals.data.map((meal) => [meal.id, meal.name]));
@@ -71,7 +69,7 @@ export async function POST(request: Request) {
 
     let submitted = 0;
     let alreadySubmitted = 0;
-    const deadline = Date.now() + 35_000;
+    const deadline = Date.now() + 18_000;
     for (const [index, document] of documents.entries()) {
       if (Date.now() >= deadline) {
         return Response.json({ submitted, alreadySubmitted, remaining: documents.length - index });
@@ -105,7 +103,7 @@ export async function POST(request: Request) {
           headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
           body: JSON.stringify({ key, note: document.note }),
           redirect: "error",
-          signal: AbortSignal.timeout(20_000),
+          signal: AbortSignal.timeout(35_000),
         });
         if (response.ok) result = bridgeResult.parse(await response.json());
         else if ([400, 401, 413, 503].includes(response.status)) {
