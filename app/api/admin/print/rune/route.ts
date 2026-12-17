@@ -14,7 +14,8 @@ const bridgeResult = z.object({
 export async function POST(request: Request) {
   try {
     await admin(request);
-    const { batch_id, test } = z.object({ batch_id: z.uuid(), test: z.boolean().default(false) }).parse(await request.json());
+    const { batch_id, test, reprint } = z.object({ batch_id: z.uuid(), test: z.boolean().default(false), reprint: z.boolean().default(false) }).parse(await request.json());
+    if (reprint && !test) throw new Error("Explicit Rune reprints are available for test slips only.");
     const secret = process.env.RM_PRINT_BRIDGE_SECRET;
     const origin = process.env.FARMDOG_OPS_URL;
     if (!secret || !origin || process.env.LIGHTSPEED_PRINTING_ENABLED !== "true") {
@@ -113,18 +114,18 @@ export async function POST(request: Request) {
       if (claim.error) {
         if (claim.error.code !== "23505") throw new Error("Could not reserve the print job.");
         const existing = await database.from("print_jobs").select("status,last_error,attempts").eq("document_key", key).single();
-        if (!existing.error && existing.data.status === "submitted") {
+        if (!existing.error && existing.data.status === "submitted" && !reprint) {
           alreadySubmitted++;
           continue;
         }
-        if (existing.error || existing.data.status !== "failed") {
+        if (existing.error || (existing.data.status !== "failed" && !(reprint && existing.data.status === "submitted"))) {
           throw new Error(existing.data?.last_error || "A docket is already queued or needs checking. Check Print jobs before retrying.");
         }
         attempt = existing.data.attempts + 1;
         const retry = await database.from("print_jobs")
           .update({ status: "queued", attempts: attempt, last_error: null })
           .eq("document_key", key)
-          .eq("status", "failed")
+          .eq("status", existing.data.status)
           .eq("attempts", existing.data.attempts)
           .select("id").maybeSingle();
         if (retry.error || !retry.data) throw new Error("Another request is handling this docket.");
