@@ -128,13 +128,13 @@ export default function Admin() {
       setMessage((e as Error).message);
     }
   }
-  async function printAtRune() {
+  async function printAtRune(test = false) {
     setRunePrinting(true);
     try {
       const response = await fetch("/api/admin/print/rune", {
         method: "POST",
         headers: await authHeaders(),
-        body: JSON.stringify({ batch_id: batch }),
+        body: JSON.stringify({ batch_id: batch, test }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
@@ -256,7 +256,16 @@ export default function Admin() {
               <button
                 className="secondary"
                 disabled={runePrinting || !selected || !paid.length}
-                onClick={printAtRune}
+                onClick={() => printAtRune(true)}
+              >
+                Print test dockets at Rune
+              </button>
+            )}
+            {!demo && (
+              <button
+                className="secondary"
+                disabled={runePrinting || !selected || !paid.length}
+                onClick={() => printAtRune()}
               >
                 {runePrinting ? "Sending to Rune Pizza…" : "Print batch & packing dockets at Rune"}
               </button>
