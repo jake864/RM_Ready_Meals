@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { admin, db, failure } from "@/lib/server";
 import { summarize } from "@/lib/domain";
@@ -13,7 +14,7 @@ const bridgeResult = z.object({
 export async function POST(request: Request) {
   try {
     await admin(request);
-    const { batch_id } = z.object({ batch_id: z.uuid() }).parse(await request.json());
+    const { batch_id, test } = z.object({ batch_id: z.uuid(), test: z.boolean().default(false) }).parse(await request.json());
     const secret = process.env.RM_PRINT_BRIDGE_SECRET;
     const origin = process.env.FARMDOG_OPS_URL;
     if (!secret || !origin || process.env.LIGHTSPEED_PRINTING_ENABLED !== "true") {
@@ -22,19 +23,26 @@ export async function POST(request: Request) {
     const endpoint = new URL("/api/integrations/rm/print", origin);
     if (endpoint.protocol !== "https:") throw new Error("FarmDog Ops requires HTTPS.");
 
+    if (test && !process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) {
+      throw new Error("Test printing requires Stripe test mode.");
+    }
     const database = db();
     const [batch, orders, meals] = await Promise.all([
       database.from("production_batches").select("production_date,cutoff_at").eq("id", batch_id).single(),
-      database.from("orders").select("id,customer_name,status,total_cents,order_items(meal_id,quantity)")
+      database.from("orders").select("id,customer_name,status,total_cents,stripe_session_id,order_items(meal_id,quantity)")
         .eq("batch_id", batch_id).in("status", [...printableStatuses, "pending"]).order("created_at"),
       database.from("meals").select("id,name"),
     ]);
     if (batch.error || orders.error || meals.error) {
       throw new Error("Could not load the RM cooking batch.");
     }
-    if (Date.now() < Date.parse(batch.data.cutoff_at)) throw new Error("Print after the order cutoff.");
-    if (orders.data.some((order) => order.status === "pending")) throw new Error("A checkout is still pending. Wait for Stripe to settle or expire it before printing.");
-    if (!orders.data.length) throw new Error("There are no paid orders in this batch.");
+    if (!test && Date.now() < Date.parse(batch.data.cutoff_at)) throw new Error("Print after the order cutoff.");
+    if (!test && orders.data.some((order) => order.status === "pending")) throw new Error("A checkout is still pending. Wait for Stripe to settle or expire it before printing.");
+    const paidOrders = orders.data.filter((order) =>
+      printableStatuses.includes(order.status) && (!test || order.stripe_session_id?.startsWith("cs_test_")),
+    );
+    if (!paidOrders.length) throw new Error(test ? "There are no Stripe test orders in this batch." : "There are no paid orders in this batch.");
+    const headingPrefix = test ? "TEST - DO NOT PREPARE\n" : "";
 
     const names = new Map(meals.data.map((meal) => [meal.id, meal.name]));
     function mealLine(id: string, quantity: number) {
@@ -44,20 +52,20 @@ export async function POST(request: Request) {
     }
 
     const date = batch.data.production_date;
-    const totals = summarize(orders.data);
+    const totals = summarize(paidOrders);
     const documents = [
       {
         orderId: null,
         note: [
-          `RM COOKING • ${date}`,
+          `${headingPrefix}RM COOKING • ${date}`,
           ...Object.entries(totals.quantities).map(([id, quantity]) => mealLine(id, quantity)),
           `Total: ${totals.meals} meals`,
         ].join("\n"),
       },
-      ...orders.data.map((order) => ({
+      ...paidOrders.map((order) => ({
         orderId: order.id,
         note: [
-          `RM PACKING • ${date}`,
+          `${headingPrefix}RM PACKING • ${date}`,
           `${order.customer_name.replace(/\s+/g, " ").trim()} • ${order.id.slice(0, 8)}`,
           ...order.order_items.map((item) => mealLine(item.meal_id, item.quantity)),
         ].join("\n"),
@@ -74,7 +82,11 @@ export async function POST(request: Request) {
       if (Date.now() >= deadline) {
         return Response.json({ submitted, alreadySubmitted, remaining: documents.length - index });
       }
-      const key = `rm-${batch_id}-${document.orderId ?? "batch"}`;
+      const key = `rm-${test ? "test-" : ""}${batch_id}-${document.orderId ?? "batch"}`;
+      const testHash = test ? createHash("sha256").update(key).digest("hex") : "";
+      const dispatchKey = test
+        ? `rm-${testHash.slice(0, 8)}-${testHash.slice(8, 12)}-${testHash.slice(12, 16)}-${testHash.slice(16, 20)}-${testHash.slice(20, 32)}-batch`
+        : key;
       let attempt = 1;
       const claim = await database.from("print_jobs").insert({
         batch_id,
@@ -112,7 +124,7 @@ export async function POST(request: Request) {
         const response = await fetch(endpoint, {
           method: "POST",
           headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ key: `${key}-${attempt}`, note: document.note }),
+          body: JSON.stringify({ key: `${dispatchKey}-${attempt}`, note: document.note }),
           redirect: "error",
           signal: AbortSignal.timeout(35_000),
         });
