@@ -137,6 +137,7 @@ export default function Storefront({
           </p>
         </div>
         {batch.suspended && <p className="notice">Orders are paused for this pickup.</p>}
+        <p className="notice">Preview · Live payments are disabled.</p>
         <div className="pack-label">
           <span>
             <b>CHOOSE YOUR PACK</b>
@@ -152,7 +153,7 @@ export default function Storefront({
               onClick={() => {
                 if (size === p.size) return;
                 setSize(p.size);
-                if (count > p.size) setCounts({});
+                setCounts({});
               }}
             >
               <div>
