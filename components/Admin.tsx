@@ -255,7 +255,7 @@ export default function Admin() {
             {!demo && (
               <button
                 className="secondary"
-                disabled={runePrinting || !selected || !paid.length || Date.now() < Date.parse(selected.cutoff_at)}
+                disabled={runePrinting || !selected || !paid.length}
                 onClick={printAtRune}
               >
                 {runePrinting ? "Sending to Rune Pizza…" : "Print batch & packing dockets at Rune"}
