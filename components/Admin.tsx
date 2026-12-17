@@ -155,10 +155,11 @@ export default function Admin() {
       const response = await fetch("/api/admin/print/rune", {
         method: "POST",
         headers: await authHeaders(),
-        body: JSON.stringify({ batch_id: batch, test }),
+        body: JSON.stringify({ batch_id: batch, test, reprint: test && reprint }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
+      setReprint(false);
       setMessage(
         `${result.submitted} sent to Lightspeed, ${result.alreadySubmitted} previously sent.` +
         (result.remaining ? ` ${result.remaining} remaining. Click again to continue.` : " Check the Rune Pizza printer."),
